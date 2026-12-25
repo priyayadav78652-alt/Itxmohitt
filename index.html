@@ -186,7 +186,7 @@ main{position:relative;isolation:isolate}
     const preview=isVideo
       ? `<video class="videoEl" controls playsinline preload="metadata" src="${esc(url)}" crossorigin="anonymous" aria-label="Video preview"></video><span class="playhint" aria-hidden="true">▶</span>`
       : `<img class="imageEl" src="${esc(url)}" alt="Instagram image ${index+1}" referrerpolicy="no-referrer" loading="lazy">`;
-    return `<article class="glass media-card" data-index="${index}"><div class="preview">${preview}</div><div class="media-body"><div class="media-top"><span>${isVideo?'Video':'Image'} ${index+1}</span><span class="type-tag">${esc(safeHost(url))}</span></div><div class="urlbox"><div class="urltext" id="urltext-${index}">${esc(url)}</div><button class="urltoggle" data-action="toggle" data-index="${index}">Show full URL</button></div><div class="actions"><a class="action download" href="${esc(download)}" target="_blank" rel="noopener noreferrer" download>↓ &nbsp; Download</a><button class="action" data-action="copy" data-index="${index}">Copy URL</button><a class="action" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open URL ↗</a></div></div></article>`;
+    return `<article class="glass media-card" data-index="${index}"><div class="preview">${preview}</div><div class="media-body"><div class="media-top"><span>${isVideo?'Video':'Image'} ${index+1}</span><span class="type-tag">${esc(safeHost(url))}</span></div><div class="urlbox"><div class="urltext" id="urltext-${index}">${esc(url)}</div><button class="urltoggle" data-action="toggle" data-index="${index}">Show full URL</button></div><div class="actions"><button class="action download" type="button" data-action="download" data-index="${index}">↓ &nbsp; Download</button><button class="action" data-action="copy" data-index="${index}">Copy URL</button><a class="action" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open URL ↗</a></div></div></article>`;
   }
   function proxyImageUrl(url){return 'https://images.weserv.nl/?url='+encodeURIComponent(url.replace(/^https?:\/\//,''))}
   function attachFallbacks(data){
@@ -245,11 +245,37 @@ main{position:relative;isolation:isolate}
     hint.textContent=mode==='ig'?'Paste a public Instagram post, reel, or image URL.':'Paste a direct media CDN URL to preview or download it.';
     results.classList.add('hidden');status.classList.add('hidden');input.focus();
   }));
+  async function downloadMedia(item, button){
+    const url=item.download_url||item.cdn_url;
+    const oldText=button.textContent;
+    button.disabled=true;button.textContent='Preparing download…';
+    // Open a fallback tab immediately so mobile browsers do not block it after await.
+    const fallbackTab=window.open('about:blank','_blank');
+    try{
+      const response=await fetch(url,{mode:'cors',credentials:'omit',cache:'no-store'});
+      if(!response.ok)throw Error('Download request failed');
+      const blob=await response.blob();
+      if(!blob.size)throw Error('Empty media file');
+      const mime=blob.type||'application/octet-stream';
+      const ext=item.type==='video'?(mime.includes('webm')?'webm':'mp4'):(mime.includes('png')?'png':mime.includes('webp')?'webp':'jpg');
+      const objectUrl=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.href=objectUrl;a.download=`itx-mohitt-${Date.now()}.${ext}`;
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+      if(fallbackTab)fallbackTab.close();
+      toast('Download started');
+    }catch(err){
+      if(fallbackTab)fallbackTab.location.href=url;
+      else window.location.href=url;
+      toast('Direct media opened — use your browser menu to save it');
+    }finally{button.disabled=false;button.textContent=oldText}
+  }
   results.addEventListener('click',e=>{
     const b=e.target.closest('[data-action]');if(!b)return;
     const index=Number(b.dataset.index), item=window.currentMedia?.[index];
     if(b.dataset.action==='toggle'){const el=$('#urltext-'+index);const full=el.classList.toggle('full');b.textContent=full?'Hide full URL':'Show full URL'}
     if(b.dataset.action==='copy'&&item)copyText(item.cdn_url);
+    if(b.dataset.action==='download'&&item)downloadMedia(item,b);
   });
   const originalRender=render;
   render=function(data){window.currentMedia=data.media;originalRender(data)};
