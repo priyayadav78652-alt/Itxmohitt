@@ -121,57 +121,37 @@ main{position:relative;isolation:isolate}
   function setLoading(v){btn.disabled=v;btn.textContent=v?'Working…':'Extract'}
   function isHttpUrl(s){try{const u=new URL(s);return u.protocol==='http:'||u.protocol==='https:'}catch(e){return false}}
   function normalizeMedia(data){
+    // Supports both this site's normalized backend response and the raw
+    // Apify/example response: {title,url,description,thumbnail,download_link}.
     let raw = Array.isArray(data?.media) ? data.media : [];
     if(!raw.length && data?.data) raw = Array.isArray(data.data) ? data.data : (Array.isArray(data.data.media) ? data.data.media : []);
-    const out = raw.map(x=>({type:String(x.type|| (x.video_url?'video':x.display_url?'image':'image')).toLowerCase()==='video'?'video':'image',cdn_url:x.cdn_url||x.video_url||x.display_url||x.url||'',download_url:x.download_url||x.cdn_url||x.video_url||x.display_url||x.url||''})).filter(x=>isHttpUrl(x.cdn_url));
-    return {success:data?.success!==false && out.length>0,type:data?.type||'',media:out,meta:data?.meta||data?.metadata||{username:data?.username,description:data?.description,thumbnail_url:data?.thumbnail_url,likes:data?.likes}};
+    const singleVideo = data?.download_link || data?.videoUrl || data?.video_url;
+    const singleImage = data?.image_url || data?.display_url;
+    if(!raw.length && (singleVideo || singleImage)) raw = [{type:singleVideo?'video':'image',cdn_url:singleVideo||singleImage,download_url:data.download_link||singleVideo||singleImage}];
+    const out = raw.map(x=>{
+      const videoUrl=x.cdn_url||x.download_url||x.videoUrl||x.video_url||x.video_url_hd||'';
+      const imageUrl=x.displayUrl||x.display_url||x.imageUrl||x.image_url||x.thumbnail||x.url||'';
+      const isVideo=String(x.type||x.mediaType||'').toLowerCase().includes('video') || !!(x.videoUrl||x.video_url||x.video_url_hd);
+      const mediaUrl=isVideo?(x.cdn_url||x.videoUrl||x.video_url||x.video_url_hd||x.download_url||''):(x.cdn_url||imageUrl||x.download_url||'');
+      return {type:isVideo?'video':'image',cdn_url:mediaUrl,download_url:x.download_link||x.download_url||videoUrl||imageUrl||mediaUrl};
+    }).filter(x=>isHttpUrl(x.cdn_url));
+    const meta=data?.meta||data?.metadata||{username:data?.username,description:data?.description||data?.title,thumbnail_url:data?.thumbnail_url||data?.thumbnail,likes:data?.likes};
+    return {success:data?.success!==false && out.length>0,type:data?.type||(out.some(x=>x.type==='video')?'video':'image'),media:out,meta};
   }
   async function fetchJson(url, timeout=15000){
     const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),timeout);
     try{const r=await fetch(url,{signal:controller.signal,headers:{'Accept':'application/json'}});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(timer)}
   }
+  // Set this to your deployed backend URL (without a trailing slash).
+  const API_BASE_URL='https://YOUR-RENDER-SERVICE.onrender.com';
   async function tryApi(igUrl){
-    const endpoint='https://ig-dl-api.vercel.app/api/igdl?url='+encodeURIComponent(igUrl);
-    const d=await fetchJson(endpoint,18000), n=normalizeMedia(d);
+    if(API_BASE_URL.includes('YOUR-RENDER-SERVICE')) throw Error('Backend is not connected yet. Deploy the included backend and set API_BASE_URL in index.html.');
+    const endpoint=API_BASE_URL+'/api/igdl?url='+encodeURIComponent(igUrl);
+    const d=await fetchJson(endpoint,45000), n=normalizeMedia(d);
     if(n.success) return n;
-    throw Error('No media returned');
+    throw Error(d?.error||d?.detail||'Backend returned no media.');
   }
-  async function relayExtract(igUrl){
-    const targets=[
-      'https://api.allorigins.win/raw?url='+encodeURIComponent(igUrl),
-      'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(igUrl)
-    ];
-    for(const relay of targets){
-      try{
-        const r=await fetch(relay,{headers:{'Accept':'text/html,application/json'},signal:AbortSignal.timeout?AbortSignal.timeout(12000):undefined});
-        if(!r.ok)continue;
-        const text=await r.text();
-        let html=text;
-        try{const j=JSON.parse(text);html=j.contents||j.html||text}catch(_){}
-        const vids=[...html.matchAll(/["'](?:video_url|videoUrl)["']\s*:\s*["']([^"']+)["']/g)].map(m=>m[1].replace(/\\u0026/g,'&').replace(/\\\//g,'/'));
-        const imgs=[...html.matchAll(/["'](?:display_url|displayUrl|og:image)["']\s*:\s*["']([^"']+)["']/g)].map(m=>m[1].replace(/\\u0026/g,'&').replace(/\\\//g,'/'));
-        const media=[...new Set(vids)].filter(isHttpUrl).map(cdn_url=>({type:'video',cdn_url,download_url:cdn_url}));
-        for(const cdn_url of [...new Set(imgs)].filter(isHttpUrl)) if(!media.some(x=>x.cdn_url===cdn_url))media.push({type:'image',cdn_url,download_url:cdn_url});
-        if(media.length)return {success:true,type:media.some(x=>x.type==='video')?'mixed':'image',media,meta:{username:'',description:'',thumbnail_url:media.find(x=>x.type==='image')?.cdn_url||'',likes:null}};
-      }catch(_){}
-    }
-    throw Error('Relay extraction failed');
-  }
-  async function microlinkImage(igUrl){
-    try{
-      const d=await fetchJson('https://api.microlink.io/?url='+encodeURIComponent(igUrl)+'&data=image.url,video.url,title,description',14000);
-      const image=d?.data?.image?.url;
-      if(image&&isHttpUrl(image))return {success:true,type:'image',media:[{type:'image',cdn_url:image,download_url:image}],meta:{username:'',description:d.data.description||d.data.title||'',thumbnail_url:image,likes:null}};
-    }catch(_){}
-    return null;
-  }
-  async function extract(igUrl){
-    let firstError;
-    try{return await tryApi(igUrl)}catch(e){firstError=e}
-    try{return await relayExtract(igUrl)}catch(_){}
-    const mic=await microlinkImage(igUrl);if(mic)return mic;
-    throw firstError||Error('Could not extract media');
-  }
+  async function extract(igUrl){ return await tryApi(igUrl); }
   function formatLikes(v){if(v===null||v===undefined||v==='')return null;const n=Number(v);return Number.isFinite(n)?n.toLocaleString():String(v)}
   function safeHost(url){try{return new URL(url).hostname}catch(e){return 'media URL'}}
   function renderSummary(data){
@@ -236,7 +216,7 @@ main{position:relative;isolation:isolate}
         if(!validateInstagram(value)){throw Error('Enter a valid instagram.com post, reel, or image URL.')}
         const data=await extract(value);render(data);
       }
-    }catch(err){results.innerHTML=`<div class="errorbox">Could not extract media from this URL. The post may be private, unavailable, or blocked by the source. Please try a public post or paste a direct CDN URL instead.</div>`;results.classList.remove('hidden');setStatus('error','Could not extract media');}
+    }catch(err){const message=String(err?.message||'Unknown error');results.innerHTML=`<div class="errorbox"><strong>Could not extract media.</strong><br>${esc(message)}<br><br>Only public Instagram posts and reels are supported. Private, deleted, age-restricted, or rate-limited posts may fail.</div>`;results.classList.remove('hidden');setStatus('error','Extraction failed');}
     finally{setLoading(false)}
   });
   document.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{
@@ -279,12 +259,26 @@ main{position:relative;isolation:isolate}
   });
   const originalRender=render;
   render=function(data){window.currentMedia=data.media;originalRender(data)};
-  const promptText=`Build a premium, mobile-first, single-file HTML Instagram media URL extractor branded Itx.mohitt with glassmorphism and Apple-style design, auto light/dark theme, and no external dependencies. Include tabs for Instagram URL and Paste CDN URL; call GET https://ig-dl-api.vercel.app/api/igdl?url={encoded_ig_url}; handle response {success,type,media:[{type:"video"|"image",cdn_url,download_url}],meta:{username,description,thumbnail_url,likes}}. Show summary avatar, username, caption and count/type/likes chips. Video previews use cdn_url with HTML5 video and blob fallback; image previews use referrerpolicy=no-referrer with download_url then images.weserv.nl fallback. Each media item needs a truncated direct URL with Show full URL toggle and Download, Copy, Open buttons. If API fails, silently try AllOrigins/Codetabs relay parsing video_url/display_url, then Microlink for image only. Show status spinner Extracting… and Done — X video(s), Y image(s). Footer has Docs and Prompt modals with Copy buttons, © 2026 Itx.mohitt and Made with ♥ by Itx.mohitt. No header/logo, no prefilled input, Enter submits, copy toast, responsive layout. All CSS and JS inline.`;
+  const promptText=`Build a premium, mobile-first, single-file HTML Instagram media URL extractor branded Itx.mohitt with glassmorphism and Apple-style design, auto light/dark theme, and no external dependencies. Include tabs for Instagram URL and Paste CDN URL; call the configured backend GET /api/igdl?url={encoded_ig_url}; backend uses Apify actor apify/instagram-scraper; handle response {success,type,media:[{type:"video"|"image",cdn_url,download_url}],meta:{username,description,thumbnail_url,likes}}. Show summary avatar, username, caption and count/type/likes chips. Video previews use cdn_url with HTML5 video and blob fallback; image previews use referrerpolicy=no-referrer with download_url then images.weserv.nl fallback. Each media item needs a truncated direct URL with Show full URL toggle and Download, Copy, Open buttons. Send Instagram URLs to the configured backend API and display clear backend errors. Show status spinner Extracting… and Done — X video(s), Y image(s). Footer has Docs and Prompt modals with Copy buttons, © 2026 Itx.mohitt and Made with ♥ by Itx.mohitt. No header/logo, no prefilled input, Enter submits, copy toast, responsive layout. All CSS and JS inline.`;
   function openModal(title,content,copyTextValue,pre=false){
     $('#modalTitle').textContent=title;$('#modalContent').innerHTML=pre?`<div class="modalpre">${esc(content)}</div>`:`<div class="modaltext">${content}</div>`;
     modalCopyText=copyTextValue;$('#modalBack').classList.remove('hidden');
   }
-  const docsText='API endpoint:\nGET https://ig-dl-api.vercel.app/api/igdl?url={encoded_ig_url}\n\nExample response:\n{\n  "success": true,\n  "type": "video",\n  "media": [{"type":"video","cdn_url":"https://…","download_url":"https://…"}],\n  "meta": {"username":"example","description":"Caption","thumbnail_url":"https://…","likes":123}\n}\n\nNotes: Works best with public posts. CDN preview and downloads depend on the remote host, browser CORS, and Instagram availability. Use download_url for downloading; do not assume it can be embedded.';
+  const docsText=`API endpoint:
+GET YOUR_BACKEND_URL/api/igdl?url={encoded_ig_url}
+Backend actor: apify/instagram-scraper (APIFY_API_TOKEN is stored server-side)
+
+Example response:
+{
+  "success": true,
+  "type": "video",
+  "media": [{"type":"video","cdn_url":"https://…","download_url":"https://…"}],
+  "meta": {"username":"example","description":"Caption","thumbnail_url":"https://…","likes":123}
+}
+
+Also accepts a single-media response with title, url, description, thumbnail, and download_link.
+
+Notes: Works best with public posts. CDN preview and downloads depend on the remote host, browser CORS, and Instagram availability. If direct download is blocked, Open URL lets you save it from the browser.`;
   $('#docsBtn').addEventListener('click',()=>openModal('API Docs',docsText,docsText,true));
   $('#promptBtn').addEventListener('click',()=>openModal('AI Prompt',promptText,promptText,true));
   $('#closeModal').addEventListener('click',()=>$('#modalBack').classList.add('hidden'));
