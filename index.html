@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b0c10">
-<title>ITX.MOHITT — Instagram Downloader</title>
+<meta name="theme-color" content="#f5f6fa">
+<title>Instagram Media Extractor</title>
 <style>
 :root{color-scheme:light dark;--bg:#f4f5f9;--text:#171923;--muted:#707585;--card:rgba(255,255,255,.72);--line:rgba(90,98,120,.16);--accent:#6257e8;--accent2:#9187ff;--green:#168454;--shadow:0 18px 55px rgba(36,40,70,.10);--field:rgba(255,255,255,.72)}
 @media(prefers-color-scheme:dark){:root{--bg:#0b0c10;--text:#f4f5fb;--muted:#a0a5b5;--card:rgba(27,29,38,.76);--line:rgba(210,215,240,.13);--accent:#a39aff;--accent2:#7469e9;--green:#61d6a0;--shadow:0 18px 55px rgba(0,0,0,.30);--field:rgba(255,255,255,.045)}}
@@ -16,11 +16,6 @@ main{max-width:780px;margin:0 auto}.glass{background:var(--card);border:1px soli
 </head>
 <body>
 <main>
-  <header style="text-align:center;margin:0 auto 20px;max-width:780px">
-    <div style="font-size:12px;letter-spacing:4px;font-weight:800;color:var(--accent)">WELCOME TO</div>
-    <h1 style="margin:5px 0;font-size:clamp(27px,6vw,42px);letter-spacing:-1.5px">ITX.<span style="color:var(--accent)">MOHITT</span></h1>
-    <p style="margin:0;color:var(--muted);font-size:13px">Instagram Reels · Videos · Photos Downloader</p>
-  </header>
   <section class="glass panel">
     <div class="tabs" role="tablist" aria-label="URL type">
       <button class="tab active" data-mode="ig" role="tab" aria-selected="true">Instagram URL</button>
@@ -41,8 +36,8 @@ main{max-width:780px;margin:0 auto}.glass{background:var(--card);border:1px soli
       <button type="button" id="docsBtn">Docs</button>
       <button type="button" id="promptBtn">Prompt</button>
     </div>
-    <div>© 2026 ITX.MOHITT</div>
-    <div class="credit">Made with ♥ by @itx.mohitt</div>
+    <div>Copyright © Growfansite 2026</div>
+    <div class="credit">Credit @Growfansite</div>
   </footer>
 </main>
 <div id="toast" class="toast" role="status"></div>
@@ -198,7 +193,7 @@ main{max-width:780px;margin:0 auto}.glass{background:var(--card);border:1px soli
   });
   const originalRender=render;
   render=function(data){window.currentMedia=data.media;originalRender(data)};
-  const promptText=`Build a premium, mobile-first, single-file HTML Instagram media URL extractor with glassmorphism and Apple-style design, auto light/dark theme, and no external dependencies. Include tabs for Instagram URL and Paste CDN URL; call GET https://ig-dl-api.vercel.app/api/igdl?url={encoded_ig_url}; handle response {success,type,media:[{type:"video"|"image",cdn_url,download_url}],meta:{username,description,thumbnail_url,likes}}. Show summary avatar, username, caption and count/type/likes chips. Video previews use cdn_url with HTML5 video and blob fallback; image previews use referrerpolicy=no-referrer with download_url then images.weserv.nl fallback. Each media item needs a truncated direct URL with Show full URL toggle and Download, Copy, Open buttons. If API fails, silently try AllOrigins/Codetabs relay parsing video_url/display_url, then Microlink for image only. Show status spinner Extracting… and Done — X video(s), Y image(s). Footer has Docs and Prompt modals with Copy buttons, © 2026 ITX.MOHITT and Made with ♥ by @itx.mohitt. No header/logo, no prefilled input, Enter submits, copy toast, responsive layout. All CSS and JS inline.`;
+  const promptText=`Build a premium, mobile-first, single-file HTML Instagram media URL extractor with glassmorphism and Apple-style design, auto light/dark theme, and no external dependencies. Include tabs for Instagram URL and Paste CDN URL; call GET https://ig-dl-api.vercel.app/api/igdl?url={encoded_ig_url}; handle response {success,type,media:[{type:"video"|"image",cdn_url,download_url}],meta:{username,description,thumbnail_url,likes}}. Show summary avatar, username, caption and count/type/likes chips. Video previews use cdn_url with HTML5 video and blob fallback; image previews use referrerpolicy=no-referrer with download_url then images.weserv.nl fallback. Each media item needs a truncated direct URL with Show full URL toggle and Download, Copy, Open buttons. If API fails, silently try AllOrigins/Codetabs relay parsing video_url/display_url, then Microlink for image only. Show status spinner Extracting… and Done — X video(s), Y image(s). Footer has Docs and Prompt modals with Copy buttons, Copyright © Growfansite 2026 and Credit @Growfansite. No header/logo, no prefilled input, Enter submits, copy toast, responsive layout. All CSS and JS inline.`;
   function openModal(title,content,copyTextValue,pre=false){
     $('#modalTitle').textContent=title;$('#modalContent').innerHTML=pre?`<div class="modalpre">${esc(content)}</div>`:`<div class="modaltext">${content}</div>`;
     modalCopyText=copyTextValue;$('#modalBack').classList.remove('hidden');
